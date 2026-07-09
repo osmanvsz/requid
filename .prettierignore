@@ -1,0 +1,11 @@
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+prisma/migrations
+prisma/schema.prisma
+dist
+node_modules
+src/generated
+.agents
+src/routerTree.gen.ts

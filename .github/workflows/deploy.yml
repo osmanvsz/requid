@@ -1,0 +1,103 @@
+name: Deploy to Lightsail (Bun)
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install deps
+        run: bun install
+
+      - name: Generate Prisma Client
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: bunx prisma generate
+
+      - name: Build app (CI)
+        run: bun run build
+
+      - name: Pack dist artifact
+        run: tar -czf dist.tgz dist
+
+      - name: Upload dist to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.HOST }}
+          username: ubuntu
+          key: ${{ secrets.SSH_KEY }}
+          source: dist.tgz
+          target: /home/ubuntu/app/requid
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOST }}
+          username: ubuntu
+          key: ${{ secrets.SSH_KEY }}
+          debug: true
+          command_timeout: 30m
+          script_stop: true
+          script: |
+            set -euo pipefail
+
+            echo "[deploy] Setup env..."
+
+            export NVM_DIR="$HOME/.nvm"
+            [ -s "$NVM_DIR/nvm.sh" ] && source "$NVM_DIR/nvm.sh" || true
+
+            export BUN_INSTALL="$HOME/.bun"
+            export PATH="$BUN_INSTALL/bin:$PATH"
+
+            echo "[deploy] Go to app dir..."
+            cd /home/ubuntu/app/requid
+
+            echo "[deploy] Load server .env..."
+            if [ ! -f .env ]; then
+              echo "[deploy] ERROR: .env not found in /home/ubuntu/app/requid"
+              exit 1
+            fi
+            set -a
+            source ./.env
+            set +a
+
+            echo "[deploy] Sync repo..."
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "[deploy] Install deps..."
+            bun install
+
+            echo "[deploy] Unpack dist..."
+            rm -rf dist
+            tar -xzf dist.tgz -C /home/ubuntu/app/requid
+            rm -f dist.tgz
+
+            echo "[deploy] Check runtimes..."
+            node -v || true
+            bun -v
+
+            echo "[deploy] Ensure pm2..."
+            if ! command -v pm2 >/dev/null 2>&1; then
+              npm install -g pm2
+            fi
+
+            echo "[deploy] Restart app clean..."
+            pm2 delete app || true
+            pm2 start ecosystem.config.cjs --only app --time
+
+            pm2 save
+            pm2 list
+
+            echo "[deploy] Done."

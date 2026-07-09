@@ -1,0 +1,962 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProjectStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum ProjectInitialDataStatus {
+  PENDING
+  CLARIFYING
+  GENERATING
+  GENERATED
+  FAILED
+  SKIPPED
+}
+
+enum ProjectInitialDataStage {
+  IDLE
+  GENERATING_CLARIFYING_QUESTIONS
+  AWAITING_CLARIFICATION
+  CLARIFICATION_COMPLETE
+  CHECKING_EXISTING_CONTENT
+  READING_PDF
+  BUILDING_CONTEXT
+  GENERATING_INITIAL_DATA
+  PERSISTING_INITIAL_DATA
+  FINALIZING
+  DONE
+  FAILED
+  SKIPPED
+}
+
+enum ProjectScopeKind {
+  INCLUDED
+  EXCLUDED
+}
+
+enum RequirementType {
+  FUNCTIONAL
+  NON_FUNCTIONAL
+  INTERFACE
+  DATA
+  CONSTRAINT
+  OTHER
+}
+
+enum RequirementLevel {
+  BUSINESS
+  USER
+  SYSTEM
+  SOFTWARE
+}
+
+enum RequirementState {
+  PROPOSED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum RequirementPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RequirementRisk {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum RequirementDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum QualityAnalysisStatus {
+  READY
+  FAILED
+  NOT_EVALUABLE
+}
+
+enum BusinessRequirementQualityAttributeName {
+  NECESSARY
+  APPROPRIATE
+  UNAMBIGUOUS
+  COMPLETE
+  SINGULAR
+  FEASIBLE
+  VALIDATABLE
+  CORRECT
+  CONFORMING
+}
+
+enum RequirementQualityAttributeName {
+  NECESSARY
+  APPROPRIATE
+  UNAMBIGUOUS
+  COMPLETE
+  SINGULAR
+  FEASIBLE
+  VERIFIABLE
+  CORRECT
+  CONFORMING
+}
+
+enum RequirementSetQualityAttributeName {
+  COMPLETE
+  CONSISTENT
+  FEASIBLE
+  COMPREHENSIBLE
+  ABLE_TO_BE_VALIDATED
+}
+
+enum RequirementSetQualityScopeType {
+  PROJECT
+  BUSINESS_REQUIREMENTS
+  MODULE
+}
+
+enum RequirementRelationType {
+  RELATES_TO
+  DEPENDS_ON
+  CONFLICTS_WITH
+  DUPLICATES
+  REFINES
+}
+
+enum FilePurpose {
+  PROJECT_IMPORT
+  EXPORT_PDF
+  EXPORT_CSV
+  ATTACHMENT
+}
+
+enum StorageProvider {
+  GCS
+  AWS_S3
+  LOCAL
+}
+
+enum AssistantMessageRole {
+  USER
+  ASSISTANT
+}
+
+enum AssistantMessageStatus {
+  PENDING_RESPONSE
+  COMPLETED
+  FAILED
+}
+
+enum AssistantProposalStatus {
+  PENDING
+  PARTIALLY_APPLIED
+  PARTIALLY_UNDONE
+  APPLIED
+  UNDONE
+  REJECTED
+  FAILED
+}
+
+enum AssistantProposalChangeStatus {
+  PENDING
+  APPLIED
+  UNDONE
+  REJECTED
+  FAILED
+  SKIPPED
+}
+
+enum AssistantClarificationStatus {
+  PENDING
+  ANSWERED
+  DISMISSED
+}
+
+enum AssistantActionType {
+  MESSAGE_CREATED
+  PROPOSAL_CREATED
+  CLARIFICATION_CREATED
+  CLARIFICATION_ANSWERED
+  CLARIFICATION_DISMISSED
+  CHANGE_APPLIED
+  CHANGE_UNDONE
+  CHANGE_REJECTED
+  CHANGE_FAILED
+}
+
+enum RequirementHistorySource {
+  MANUAL
+  SYSTEM
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  googleSub String?  @unique
+  name      String?
+  imageUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projectsOwned Project[]
+  uploadedFiles FileAsset[]
+  auditEvents AuditEvent[]
+  assistantThreads AssistantThread[]
+  assistantActionLogs AssistantActionLog[]
+  requirementHistoryEvents RequirementHistoryEvent[]
+  emailVerified Boolean     @default(false)
+  image         String?
+  sessions      Session[]
+  accounts      Account[]
+
+  @@map("user")
+}
+
+model Language {
+  id         String  @id @default(cuid())
+  code       String  @unique
+  name       String  @unique
+  nativeName String
+  isActive   Boolean @default(true)
+  sortOrder  Int     @default(0)
+
+  projects Project[]
+}
+
+model ProjectType {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  name        String  @unique
+  description String?
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  projects Project[]
+}
+
+model RequirementSourceType {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  name        String  @unique
+  description String?
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  businessRequirements BusinessRequirement[]
+}
+
+model BusinessRequirementCategory {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  name        String  @unique
+  description String?
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  businessRequirements BusinessRequirement[]
+}
+
+model Project {
+  id               String        @id @default(cuid())
+  ownerId          String
+  languageId       String
+  projectTypeId    String
+  name             String
+  description      String
+  problemStatement String
+  status           ProjectStatus @default(DRAFT)
+  initialDataStatus      ProjectInitialDataStatus @default(PENDING)
+  initialDataStage       ProjectInitialDataStage  @default(IDLE)
+  initialDataStageMessage String?
+  initialDataProgress    Int                      @default(0)
+  initialDataStageUpdatedAt DateTime?
+  initialDataError       String?
+  initialDataStartedAt   DateTime?
+  initialDataGeneratedAt DateTime?
+  initialDataClarificationsCompletedAt DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  deletedAt        DateTime?
+
+  owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  language    Language    @relation(fields: [languageId], references: [id])
+  projectType ProjectType @relation(fields: [projectTypeId], references: [id])
+
+  objectives           ProjectObjective[]
+  dependencies         ProjectDependency[]
+  restrictions         ProjectRestriction[]
+  assumptions          ProjectAssumption[]
+  scopeAreas           ProjectScopeArea[]
+  stakeholders         Stakeholder[]
+  roles                ProjectRole[]
+  clarifyingQuestions  ProjectClarifyingQuestion[]
+  glossaryTerms        GlossaryTerm[]
+  modules              ProjectModule[]
+  businessRequirements BusinessRequirement[]
+  requirementSetQualityAnalyses ProjectRequirementSetQualityAnalysis[]
+  requirements         Requirement[]
+  requirementAiSuggestions RequirementAiSuggestion[]
+  files                FileAsset[]
+  assistantThreads     AssistantThread[]
+  auditEvents          AuditEvent[]
+  requirementHistoryEvents RequirementHistoryEvent[]
+
+  @@index([ownerId])
+  @@index([languageId])
+  @@index([projectTypeId])
+  @@index([initialDataStatus])
+  @@index([updatedAt])
+}
+
+model ProjectObjective {
+  id        String   @id @default(cuid())
+  projectId String
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+}
+
+model ProjectDependency {
+  id        String   @id @default(cuid())
+  projectId String
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+}
+
+model ProjectRestriction {
+  id        String   @id @default(cuid())
+  projectId String
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+}
+
+model ProjectAssumption {
+  id        String   @id @default(cuid())
+  projectId String
+  text      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+}
+
+model ProjectScopeArea {
+  id          String           @id @default(cuid())
+  projectId   String
+  kind        ProjectScopeKind
+  description String
+  sortOrder   Int              @default(0)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  project      Project                    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  businessUses BusinessRequirementScope[]
+
+  @@index([projectId, kind, sortOrder])
+}
+
+model Stakeholder {
+  id          String   @id @default(cuid())
+  projectId   String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project             Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourcedRequirements BusinessRequirement[]
+
+  @@index([projectId])
+  @@unique([projectId, name])
+}
+
+model ProjectRole {
+  id        String   @id @default(cuid())
+  projectId String
+  name      String
+  objective String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+  @@unique([projectId, name])
+}
+
+model ProjectClarifyingQuestion {
+  id                       String   @id @default(cuid())
+  projectId                String
+  externalQuestionId       String
+  question                 String
+  kind                     String   @default("singleChoice")
+  selectedOptionExternalId String?
+  selectedOptionExternalIds Json?
+  freeTextAnswer           String?
+  sortOrder                Int      @default(0)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  options ProjectClarifyingQuestionOption[]
+
+  @@index([projectId, sortOrder])
+  @@unique([projectId, externalQuestionId])
+}
+
+model ProjectClarifyingQuestionOption {
+  id               String   @id @default(cuid())
+  questionId       String
+  externalOptionId String
+  label            String
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  question ProjectClarifyingQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId, sortOrder])
+  @@unique([questionId, externalOptionId])
+}
+
+model GlossaryTerm {
+  id         String   @id @default(cuid())
+  projectId  String
+  term       String
+  definition String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@unique([projectId, term])
+}
+
+model FileAsset {
+  id           String          @id @default(cuid())
+  projectId    String?
+  uploadedById String?
+  provider     StorageProvider
+  bucket       String
+  objectKey    String
+  fileName     String
+  mimeType     String
+  sizeBytes    BigInt
+  purpose      FilePurpose
+  createdAt    DateTime        @default(now())
+
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, purpose])
+}
+
+model ProjectModule {
+  id          String   @id @default(cuid())
+  projectId   String
+  parentId    String?
+  name        String
+  description String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project      Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent       ProjectModule?  @relation("ProjectModuleHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children     ProjectModule[] @relation("ProjectModuleHierarchy")
+  requirements Requirement[]
+  requirementSetQualityAnalyses ProjectRequirementSetQualityAnalysis[]
+
+  @@index([projectId, parentId, sortOrder])
+}
+
+model AuditEvent {
+  id            String   @id @default(cuid())
+  projectId     String
+  userId        String?
+  entityType    String
+  entityId      String?
+  operationType String
+  source        String
+  beforeJson    Json?
+  afterJson     Json?
+  metadata      Json?
+  createdAt     DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([projectId, entityType, entityId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model BusinessRequirement {
+  id                  String           @id @default(cuid())
+  projectId           String
+  categoryId          String?
+  sourceTypeId        String?
+  sourceStakeholderId String?
+  code                String?
+  title               String?
+  description         String
+  priority            RequirementPriority?
+  risk                RequirementRisk?
+  state               RequirementState @default(PROPOSED)
+  version             Int              @default(1)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  project           Project                      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  category          BusinessRequirementCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceType        RequirementSourceType?       @relation(fields: [sourceTypeId], references: [id], onDelete: SetNull)
+  sourceStakeholder Stakeholder?                 @relation(fields: [sourceStakeholderId], references: [id], onDelete: SetNull)
+
+  scopes              BusinessRequirementScope[]
+  qualityAnalysis     BusinessRequirementQualityAnalysis?
+  derivedRequirements Requirement[]
+
+  @@index([projectId, state])
+  @@index([categoryId])
+  @@index([sourceTypeId])
+  @@unique([projectId, code])
+}
+
+model BusinessRequirementScope {
+  id                    String @id @default(cuid())
+  businessRequirementId String
+  scopeAreaId           String
+
+  businessRequirement BusinessRequirement @relation(fields: [businessRequirementId], references: [id], onDelete: Cascade)
+  scopeArea           ProjectScopeArea    @relation(fields: [scopeAreaId], references: [id], onDelete: Cascade)
+
+  @@unique([businessRequirementId, scopeAreaId])
+  @@index([scopeAreaId])
+}
+
+model BusinessRequirementQualityAnalysis {
+  id                    String                @id @default(cuid())
+  businessRequirementId String                @unique
+  status                QualityAnalysisStatus
+  overallScore          Int?
+  isPassing             Boolean?
+  summary               String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  businessRequirement BusinessRequirement                @relation(fields: [businessRequirementId], references: [id], onDelete: Cascade)
+  attributes          BusinessRequirementQualityAttribute[]
+}
+
+model BusinessRequirementQualityAttribute {
+  id         String                                 @id @default(cuid())
+  analysisId String
+  attribute  BusinessRequirementQualityAttributeName
+  score      Int
+  passed     Boolean
+  message    String
+  sortOrder  Int                                    @default(0)
+  createdAt  DateTime                               @default(now())
+  updatedAt  DateTime                               @updatedAt
+
+  analysis BusinessRequirementQualityAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId, sortOrder])
+  @@unique([analysisId, attribute])
+}
+
+model ProjectRequirementSetQualityAnalysis {
+  id        String                         @id @default(cuid())
+  projectId String
+  scopeType RequirementSetQualityScopeType @default(PROJECT)
+  scopeKey  String                         @default("PROJECT")
+  moduleId  String?
+  status    QualityAnalysisStatus
+  overallScore Int?
+  isPassing Boolean?
+  summary   String?
+  createdAt DateTime                       @default(now())
+  updatedAt DateTime                       @updatedAt
+
+  project    Project                               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  module     ProjectModule?                        @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  attributes ProjectRequirementSetQualityAttribute[]
+
+  @@index([projectId, scopeType])
+  @@index([moduleId])
+  @@unique([projectId, scopeKey])
+}
+
+model ProjectRequirementSetQualityAttribute {
+  id         String                            @id @default(cuid())
+  analysisId String
+  attribute  RequirementSetQualityAttributeName
+  score      Int
+  passed     Boolean
+  message    String
+  sortOrder  Int                               @default(0)
+  createdAt  DateTime                          @default(now())
+  updatedAt  DateTime                          @updatedAt
+
+  analysis ProjectRequirementSetQualityAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId, sortOrder])
+  @@unique([analysisId, attribute])
+}
+
+model Requirement {
+  id                               String                 @id @default(cuid())
+  projectId                        String
+  moduleId                         String?
+  derivedFromBusinessRequirementId String?
+  derivedFromRequirementId         String?
+  code                             String?
+  title                            String?
+  description                      String
+  type                             RequirementType?
+  level                            RequirementLevel?
+  priority                         RequirementPriority?
+  risk                             RequirementRisk?
+  difficulty                       RequirementDifficulty?
+  state                            RequirementState       @default(PROPOSED)
+  version                          Int                    @default(1)
+  createdAt                        DateTime               @default(now())
+  updatedAt                        DateTime               @updatedAt
+
+  project                        Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  module                         ProjectModule?       @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  derivedFromBusinessRequirement BusinessRequirement? @relation(fields: [derivedFromBusinessRequirementId], references: [id], onDelete: SetNull)
+  parentRequirement              Requirement?         @relation("RequirementDerivation", fields: [derivedFromRequirementId], references: [id], onDelete: SetNull)
+  childRequirements              Requirement[]        @relation("RequirementDerivation")
+
+  acceptanceCriteria AcceptanceCriterion[]
+  justification      RequirementJustification?
+  qualityAnalysis    RequirementQualityAnalysis?
+  outgoingRelations  RequirementRelation[]     @relation("OutgoingRequirementRelations")
+  incomingRelations  RequirementRelation[]     @relation("IncomingRequirementRelations")
+  historyEvents      RequirementHistoryEvent[]
+  aiSuggestions       RequirementAiSuggestion[]
+
+  @@index([projectId, moduleId])
+  @@index([projectId, state])
+  @@index([projectId, priority])
+  @@unique([projectId, code])
+}
+
+model RequirementHistoryEvent {
+  id            String                   @id @default(cuid())
+  projectId     String
+  requirementId String
+  userId        String?
+  source        RequirementHistorySource
+  operationType String
+  title         String
+  summary       String
+  beforeJson    Json?
+  afterJson     Json?
+  changedFields String[]                 @default([])
+  createdAt     DateTime                 @default(now())
+
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, requirementId, createdAt])
+  @@index([requirementId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model RequirementQualityAnalysis {
+  id            String                @id @default(cuid())
+  requirementId String                @unique
+  status        QualityAnalysisStatus
+  overallScore  Int?
+  isPassing     Boolean?
+  summary       String?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  requirement Requirement                  @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  attributes  RequirementQualityAttribute[]
+}
+
+model RequirementQualityAttribute {
+  id             String                          @id @default(cuid())
+  analysisId     String
+  attribute      RequirementQualityAttributeName
+  score          Int
+  passed         Boolean
+  message        String
+  reason         String?
+  recommendation String?
+  sortOrder      Int                             @default(0)
+  createdAt      DateTime                        @default(now())
+  updatedAt      DateTime                        @updatedAt
+
+  analysis RequirementQualityAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId, sortOrder])
+  @@unique([analysisId, attribute])
+}
+
+model AcceptanceCriterion {
+  id            String   @id @default(cuid())
+  requirementId String
+  code          String?
+  text          String
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@index([requirementId, sortOrder])
+  @@unique([requirementId, code])
+}
+
+model RequirementJustification {
+  id            String   @id @default(cuid())
+  requirementId String   @unique
+  text          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+}
+
+model RequirementRelation {
+  id                  String                  @id @default(cuid())
+  sourceRequirementId String
+  targetRequirementId String
+  type                RequirementRelationType
+  createdAt           DateTime                @default(now())
+
+  sourceRequirement Requirement @relation("OutgoingRequirementRelations", fields: [sourceRequirementId], references: [id], onDelete: Cascade)
+  targetRequirement Requirement @relation("IncomingRequirementRelations", fields: [targetRequirementId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceRequirementId, targetRequirementId, type])
+  @@index([targetRequirementId])
+}
+
+model RequirementAiSuggestion {
+  id            String   @id @default(cuid())
+  projectId     String
+  requirementId String
+  kind          String
+  status        String   @default("PENDING")
+  title         String?
+  message       String
+  fingerprint   String
+  details       Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, requirementId, kind, fingerprint])
+  @@index([projectId, requirementId, status])
+  @@index([requirementId, status])
+}
+
+model AssistantThread {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  title     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  messages   AssistantMessage[]
+  proposals  AssistantProposal[]
+  clarifications AssistantClarificationRequest[]
+  actionLogs AssistantActionLog[]
+
+  @@unique([projectId, userId])
+  @@index([userId, updatedAt])
+}
+
+model AssistantMessage {
+  id             String                  @id @default(cuid())
+  threadId       String
+  role           AssistantMessageRole
+  content        String
+  status         AssistantMessageStatus  @default(COMPLETED)
+  errorMessage   String?
+  assistantContext Json?
+  createdAt      DateTime                @default(now())
+
+  thread         AssistantThread         @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  proposals      AssistantProposal[]
+  clarifications AssistantClarificationRequest[]
+
+  @@index([threadId, createdAt])
+  @@index([threadId, status])
+}
+
+model AssistantProposal {
+  id                 String                  @id @default(cuid())
+  threadId           String
+  assistantMessageId String?
+  title              String
+  summary            String
+  status             AssistantProposalStatus @default(PENDING)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  thread           AssistantThread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  assistantMessage AssistantMessage? @relation(fields: [assistantMessageId], references: [id], onDelete: SetNull)
+  changes          AssistantProposalChange[]
+  actionLogs       AssistantActionLog[]
+
+  @@index([threadId, status, createdAt])
+  @@index([assistantMessageId])
+}
+
+model AssistantProposalChange {
+  id                 String                        @id @default(cuid())
+  proposalId         String
+  sequence           Int
+  status             AssistantProposalChangeStatus @default(PENDING)
+  operationType      String
+  entityType         String
+  entityId           String?
+  title              String
+  summary            String
+  operation          Json
+  beforeJson         Json?
+  afterJson          Json?
+  dependsOnChangeIds String[]                      @default([])
+  error              String?
+  createdAt          DateTime                      @default(now())
+  updatedAt          DateTime                      @updatedAt
+
+  proposal AssistantProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  actionLogs AssistantActionLog[]
+
+  @@index([proposalId, sequence])
+  @@index([status])
+}
+
+model AssistantClarificationRequest {
+  id                 String                        @id @default(cuid())
+  threadId           String
+  assistantMessageId String?
+  status             AssistantClarificationStatus @default(PENDING)
+  title              String
+  summary            String
+  questions          Json
+  answers            Json?
+  createdAt          DateTime                      @default(now())
+  updatedAt          DateTime                      @updatedAt
+
+  thread           AssistantThread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  assistantMessage AssistantMessage? @relation(fields: [assistantMessageId], references: [id], onDelete: SetNull)
+
+  @@index([threadId, status, createdAt])
+  @@index([assistantMessageId])
+}
+
+model AssistantActionLog {
+  id         String              @id @default(cuid())
+  threadId   String
+  proposalId String?
+  changeId   String?
+  userId     String
+  action     AssistantActionType
+  details    Json?
+  createdAt  DateTime            @default(now())
+
+  thread   AssistantThread          @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  proposal AssistantProposal?       @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  change   AssistantProposalChange? @relation(fields: [changeId], references: [id], onDelete: SetNull)
+  user     User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@index([proposalId])
+  @@index([changeId])
+  @@index([userId, createdAt])
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
